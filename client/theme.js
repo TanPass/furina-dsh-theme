@@ -27,7 +27,7 @@
   if (window.__furinaTheme) return
 
   var doc = document
-  var VERSION = '1.2.8'
+  var VERSION = '1.3.0'
   var ROUTE = '/furina-theme'
   var STORAGE_KEY = 'furina-theme.settings.v1'
   var SCRIPT_TAG = 'data-furina-theme'
@@ -1352,9 +1352,9 @@
   }
 
   function optionsOf(dialog) {
-    // The section column. 0.2.2 keeps it directly under the dialog panel (the
-    // pre-0.2.2 content wrapper is gone), so a plain descendants query covers
-    // both shapes.
+    // The section column. 0.3.0 keeps it directly under the dialog panel (the
+    // dialog itself now sits in an overlay wrapper), so a descendants query
+    // still finds it without walking any content wrapper.
     return dialog.querySelector('[class*="options"]')
   }
 
@@ -1466,11 +1466,10 @@
   // The pane sits exactly on top of the column the dialog devotes to a section,
   // so the nav column and the dialog title stay visible while it is open.
   //
-  // DSH 0.2.2 dropped the wrapper this used to measure: the settings panel's
-  // children are now navTitle / nav / header / options directly, so the section
-  // column IS the options box and no header offset is needed. Measuring the
-  // dialog itself would make the pane cover the nav and the close button, so an
-  // unmeasurable options column is the only fallback.
+  // The settings panel's children are still navTitle / nav / header / options
+  // directly, so the section column IS the options box and no header offset is
+  // needed. Measuring the dialog itself would make the pane cover the nav and
+  // the close button, so an unmeasurable options column is the only fallback.
   function positionPane() {
     if (settingsPane === null || settingsDialog === null) return
     var panelRect = settingsDialog.getBoundingClientRect()

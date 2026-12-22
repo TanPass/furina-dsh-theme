@@ -7,11 +7,13 @@
  * other way around); the host endpoint answers 503 when `lib/billing.js` is
  * missing, and this panel then hides completely instead of showing fake zeros.
  *
- * Layout: `[data-slot="sidebar"]` is `display: contents`, so it is not a box.
- * The panel is therefore `position: fixed` and anchored to the measured left
- * edge of the conversation column (`--fr-col-left`), exactly the trick the
- * reference theme uses; a child appended into the sidebar would lay out
- * somewhere else.
+ * Layout: the panel is plain in-flow content mounted at the top of the sidebar
+ * foot (`[data-slot="sidebar.footer.action"]`'s grandparent, a flex-none
+ * column child). The shell's sidebar is a flex column with the directory /
+ * session scroller above it set to `flex: 1`, so the card takes its own space
+ * and the list shrinks and scrolls instead of being covered by an overlay.
+ * When the sidebar is the narrow collapsed rail (the foot measures under
+ * 150px) the card sets `data-collapsed="true"` and billing.css hides it.
  *
  * Data: GET /furina-theme/api/billing?session=<current session>. The reply is
  * the document built by `lib/billing.js`; this file only formats it. Missing
@@ -43,11 +45,11 @@
     data: null,
     fetching: false,
     lastFetch: 0,
-    column: null,
-    columnObserver: null,
     frame: null,
     frameObserver: null,
     measureTimer: null,
+    host: null,
+    hostObserver: null,
     session: '',
   }
 
@@ -249,52 +251,54 @@
     }, 120)
   }
 
+  /* The shell renders the sidebar as a flex column, ending in the foot stack:
+     `.footArea` > `.footerActions` (the `sidebar.footer.action` slot) and
+     `.settingsArea`. Mount the card as the first child of `.footArea` so it is
+     laid out between the scroller and the footer actions — in flow, never over
+     the directory list. The slot anchor itself is `display: contents`. */
+  function findFoot () {
+    var slot = doc.querySelector('[data-slot="sidebar.footer.action"]')
+    if (slot !== null && slot.parentElement !== null && slot.parentElement.parentElement !== null) {
+      var host = slot.parentElement.parentElement
+      var before = slot.parentElement
+      return { host: host, before: before.parentNode === host ? before : null }
+    }
+    var sidebar = doc.querySelector('[data-slot="sidebar"]')
+    if (sidebar !== null) {
+      var foot = sidebar.querySelector('[class*="footArea"]')
+      if (foot !== null) return { host: foot, before: foot.firstElementChild }
+    }
+    return null
+  }
+
   function measure () {
     var root = state.root
-    if (root === null || root.parentNode === null) return
-    var column = doc.querySelector('[class*="centerCol"], [data-slot="main"]')
-    if (column !== state.column) {
-      state.column = column
-      if (state.columnObserver !== null) {
-        state.columnObserver.disconnect()
-        state.columnObserver = null
-      }
-      if (typeof ResizeObserver === 'function' && column !== null) {
-        state.columnObserver = new ResizeObserver(measure)
-        state.columnObserver.observe(column)
-      }
+    if (root === null) return
+    var foot = findFoot()
+    var host = foot !== null ? foot.host : null
+    if (host === null) {
+      root.setAttribute('data-collapsed', 'true')
+      return
     }
-    var left = 258
-    if (column !== null) {
-      var rect = column.getBoundingClientRect()
-      if (rect.width > 0) left = rect.left
+    if (root.parentNode !== host) {
+      host.insertBefore(root, foot.before)
     }
-    root.style.setProperty('--fr-col-left', Math.round(left) + 'px')
-
-    /* Anchor above the account chip: the footer bar paints over the panel's
-       lower edge when it is positioned too close to the viewport bottom, so the
-       offset is measured from the footer slot instead of hardcoded.
-       The slot anchor is `display: contents` (DSH 0.2.2 keeps anchors as
-       zero-size wrappers), so its own rect is 0×0: measure the rendered box that
-       holds it. */
-    var footerSlot = doc.querySelector('[data-slot="sidebar.footer.action"]')
-    var footerBox = footerSlot !== null ? (footerSlot.parentElement || footerSlot) : null
-    var bottom = 64
-    if (footerBox !== null) {
-      var footerRect = footerBox.getBoundingClientRect()
-      if (footerRect.height > 0) {
-        bottom = Math.max(64, Math.round(window.innerHeight - footerRect.top) + 10)
+    if (host !== state.host) {
+      state.host = host
+      if (state.hostObserver !== null) {
+        state.hostObserver.disconnect()
+        state.hostObserver = null
+      }
+      if (typeof ResizeObserver === 'function') {
+        state.hostObserver = new ResizeObserver(scheduleMeasure)
+        state.hostObserver.observe(host)
       }
     }
-    root.style.setProperty('--fr-bill-bottom', bottom + 'px')
-
-    /* The card is position:fixed, but living inside the sidebar footer row keeps
-       it in the sidebar's accessibility tree and lets a shell re-render take it
-       along. The first mount can happen before that row exists (it lands on
-       <body>); move it once the anchor has a parent. */
-    if (footerSlot !== null && footerSlot.parentNode !== null && root.parentNode !== footerSlot.parentNode) {
-      footerSlot.parentNode.insertBefore(root, footerSlot)
-    }
+    /* Hide on the collapsed rail (and before the sidebar has a box). The
+       sidebar footer spans the sidebar content width, so measuring it is the
+       reliable test for "there is room for the card". */
+    var width = host.getBoundingClientRect().width
+    root.setAttribute('data-collapsed', width >= 150 ? 'false' : 'true')
 
     /* Sidebar collapse / right-bar toggles are attribute-only changes deep in
        the layout frame — no resize event, no observed child of <body> — so watch
@@ -322,8 +326,6 @@
       }
     }
 
-    var collapsed = left < 160 || window.innerWidth < 720
-    root.setAttribute('data-collapsed', collapsed ? 'true' : 'false')
   }
 
   function ensureRoot () {
@@ -338,11 +340,10 @@
       return existing
     }
     var root = buildRoot()
-    /* The card is fixed, but anchoring it above the account row keeps it in the
-       sidebar's accessibility tree and survives sidebar re-renders with it. */
-    var footer = doc.querySelector('[data-slot="sidebar.footer.action"]')
-    if (footer !== null && footer.parentNode !== null) {
-      footer.parentNode.insertBefore(root, footer)
+    /* Mount into the sidebar foot stack, in flow above the footer actions. */
+    var foot = findFoot()
+    if (foot !== null) {
+      foot.host.insertBefore(root, foot.before)
     } else {
       var sidebar = doc.querySelector('[data-slot="sidebar"]')
       var host = sidebar !== null ? sidebar : doc.body
@@ -548,17 +549,29 @@
     ensureRoot()
     refresh(true)
     startPolling()
-    /* The shell mounts the conversation column and the sidebar footer after the
-       first paint; keep re-measuring until both anchors exist (max ~20s). */
+    /* The shell mounts the sidebar foot after the first paint; keep
+       re-measuring until the anchor exists (max ~20s). */
     var tries = 0
     var settle = window.setInterval(function () {
       tries++
       measure()
-      var footer = doc.querySelector('[data-slot="sidebar.footer.action"]')
-      if (tries > 80 || (tries > 8 && state.column !== null && footer !== null)) {
+      if (tries > 80 || (tries > 8 && findFoot() !== null)) {
         window.clearInterval(settle)
       }
     }, 250)
+    /* A shell re-render can replace the sidebar's foot stack without a body
+       childList record (our MutationObserver below is shallow). A slow
+       watchdog re-seats the card if it was detached, so the panel never
+       disappears permanently. */
+    window.setInterval(function () {
+      if (state.hidden) return
+      if (state.root === null || state.root.parentNode === null) {
+        var root = ensureRoot()
+        if (root !== null && state.data !== null) render(state.data)
+      } else {
+        measure()
+      }
+    }, 5000)
   }
 
   if (doc.readyState === 'loading') {

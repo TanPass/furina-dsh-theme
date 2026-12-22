@@ -4,7 +4,7 @@ This bundle installs both halves of the Furina DeepSeek Harness pack with one co
 
 | File | What it is |
 | --- | --- |
-| `furina-dsh-theme-1.2.8.tgz` | the Furina theme plugin (3 skins, wallpaper picker in Settings, per-skin sidebar/fonts, themed splash, themed file cards, 电力储备 billing panel, in-panel startup controls) |
+| `furina-dsh-theme-1.3.0.tgz` | the Furina theme plugin (3 skins, wallpaper picker in Settings, per-skin sidebar/fonts, themed splash, themed file cards, 电力储备 billing panel, in-panel startup controls) |
 | `dsh-startup-screen-1.1.0.tgz` | the startup animation plugin it drives and re-colours (upstream: 沈宏宏, MIT; vendored source also lives in the theme repo under `companion/`) |
 | `install.ps1` / `install.cmd` | Windows installer for both, plus the shipped-preset check below |
 
@@ -71,7 +71,7 @@ Then restart DSH web. Your profile's package.json / cordis.patch.yml are edited 
 
 ## Notes
 
-- Requires DSH 0.2.x (tested on 0.2.2-rc.1) and Node >= 22.
+- Requires DSH 0.3.x (tested on 0.3.0-rc.2) and Node >= 22.
 - The theme is MIT. The wallpapers are Furina fan art (© HoYoverse), personal
   non-commercial use only — see the theme repo's `NOTICE.md` / `CREDITS.md`.
 - Startup animation is optional: if you only install the theme, the 启动动画 block

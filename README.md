@@ -225,36 +225,59 @@ tint does not flatten them.
 
 ## Requirements
 
-* DSH with the Web GUI (`dsh web`), profile `web`. **Tested on DSH 0.2.2-rc.1**;
-  `engines.dsh` declares the supported range `>=0.2.0-rc.1 <0.3.0-0`, so the
-  plugin manager refuses it on 0.3+ instead of loading half of it.
+* DSH with the Web GUI (`dsh web`), profile `web`. **Tested on DSH 0.3.0-rc.2**;
+  `engines.dsh` declares `^0.3.0-rc.2`.
 * Node 22+ (only for the plugin process; the browser half is plain ES5-era JS).
 * **No other full-page theme enabled.** Themes that repaint the entire shell — notably
   `dsh-theme-endfield` / `dsh-endfield-theme` — override the same `--dsh-*` tokens and
   paint their own opaque layer over the app. They are not broken, but they will win:
   enable one theme at a time. See [Coexistence](#coexistence-with-other-themes).
 
-### DSH 0.2.2 compatibility notes
+### DSH 0.3.0 compatibility notes
 
-1.2.8 is the first release built against DSH 0.2.2. What changed and why:
+1.3.0 is the first release built against DSH 0.3.0. What changed and why:
 
-* **Agent preset** (`preset/furina-preset/agent.cordis.yml`) — the
-  `@deepseek-ai/dsh-tool-subagent-control/list-agents` row is gone: that subpath
-  export was removed in 0.2.2 (`list_agents` is registered by the main package
-  now), and an unresolvable row makes the whole preset fail to mount, so every
-  new session that selected 芙宁娜 reported `agent-preset/invalid`.
-  `modelSelectionSettings` became `modelSelection` + `modelDiscovery`; the old
-  key is silently ignored by 0.2.2, which cost the subagent tool its
-  model-facing parameters and the `list_subagent_models` tool.
+* **Billing panel placement** — the 电力储备 card is now mounted in flow as the
+  first child of the sidebar's foot stack (`.footArea`, above `.footerActions`
+  and Settings), not as a `position: fixed` overlay. The sidebar's directory /
+  session scroller is `flex: 1`, so the card takes real layout space and the
+  list shrinks and scrolls instead of being covered. The card hides itself on
+  the collapsed rail (measured foot width under 150px), caps its height, and
+  keeps the expandable detail in its own scroll area.
+* **Agent preset** (`preset/furina-preset/agent.cordis.yml`) — aligned with the
+  0.3.0 built-in `standard` preset: added `tool-cordis` and `tool-document`
+  (the old `dsh-tool-office` package was renamed in 0.3.0), added
+  `skill-filesystem.config.customSkillDirs` for the bundled agent-preset skills,
+  and explicit `interrupt: false` on `tool-subagent-control`.
   **If you installed the preset before this release, rewrite the block once**
   after upgrading: `node tools/install-preset.mjs` replaces only the plugin's
   own marker block with the fixed rows (the settings-pane button is a toggle —
   clicking 已安装 removes it, so click again to install the fixed version).
-* **`engines.dsh`** is now declared, so 0.3 will refuse the plugin instead of
-  loading it unconstrained.
-* **`dsh-cost-meter` floor is `^1.9.52`** — the first release that targets the
-  0.2.2 service-provision records. Older 1.8.x copies can miss isolated services
-  on a 0.2.2 host.
+* **`engines.dsh`** is now `^0.3.0-rc.2`. 1.2.8 declared
+  `>=0.2.0-rc.1 <0.3.0-0`, so DSH 0.3 skipped the whole bundle and the theme
+  never loaded.
+* **Verified hook points** on 0.3.0: the
+  `[role="dialog"][data-shortcut-modal="settings"]` settings modal (its direct
+  children are still `navTitle` / `nav` / `header` / `options`), `settings.launcher`,
+  `[data-slot]` sidebar / main / footer anchors (`display: contents` outlets),
+  `data-ds-theme-source` on `<html>`, `data-ds-dark-theme` on `<body>`, and
+  `dsh.sessions.current` in localStorage.
+* **Settings pane geometry** — the 0.3.0 settings dialog keeps the section
+  column directly under the dialog panel (an `.overlay` wrapper now sits above
+  the dialog). The 芙宁娜主题 pane is still measured from the options column,
+  and that column stays laid out with `visibility: hidden` while the pane is
+  open.
+* **`dsh-cost-meter` floor is `^1.9.52`** — the shipped 1.9.x line is used on
+  0.3.0 (1.9.118 in the author's web profile).
+
+### History (DSH 0.2.2)
+
+1.2.8 was built against DSH 0.2.2. Those notes are kept for reference:
+
+* **Agent preset** — the `@deepseek-ai/dsh-tool-subagent-control/list-agents` row is
+  gone (that subpath export was removed in 0.2.2 and an unresolvable row makes the
+  whole preset fail to mount), and `modelSelectionSettings` became `modelSelection`
+  + `modelDiscovery`.
 * **Startup-animation installer** now copies the vendored
   `dsh-startup-screen` to `<DSH_HOME>/plugins/dsh-startup-screen` and points the
   profile's `file:` dependency there. It used to point into the theme package's
@@ -269,25 +292,9 @@ tint does not flatten them.
   (billion-context + dsh-web-app in `dsh.profile.bundles`) and appends a marked,
   backed-up, idempotent block that clears `inject` on those rows in the profile
   patch. Nothing in this package depends on billion-context.
-* Hook points the theme relies on were re-verified on 0.2.2: the
-  `[role="dialog"][data-shortcut-modal="settings"]` settings modal, the
-  `settings.section` slot used by the startup plugin, `[data-slot]` sidebar /
-  main / footer anchors, `data-ds-theme-source` on `<html>` and
-  `data-ds-dark-theme` on `<body>`, and `dsh.sessions.current` in localStorage.
-* **Settings pane geometry** — 0.2.2's settings dialog no longer has a
-  `[class*="content"]` wrapper, so the 芙宁娜主题 pane used to be sized to the
-  whole dialog and covered the nav column and the shell's close button. It is
-  now measured from the section column itself, and that column is hidden with
-  `visibility` (not `display`) so a window resize can re-position the pane.
 * **Settings nav order** — the injected 芙宁娜主题 row is inserted before the
   cost section instead of appended last, so the narrow-window settings nav
   (a horizontal strip at ≤900 px) keeps it on screen.
-* **Billing anchor** — `[data-slot="sidebar.footer.action"]` is a
-  `display: contents` anchor in 0.2.2 (0×0 rect), so the card now measures the
-  rendered footer box; without that it sat 87 px over the balance strip. Sidebar
-  collapse/restore are attribute flips inside the layout frame, which the panel
-  now observes, and the card re-parents itself into the footer row once the
-  shell has rendered it.
 * **Composer glass** — the 0.2.2 composer wrapper is named
   `…composerStack > … > …_card`; the old `inputWrap` / `composerBar` selectors
   matched nothing, so the glass/blur on the input card is back.
@@ -548,7 +555,8 @@ copy, not rows this package adds.)
 
 ## Billing panel (电力储备 / POWER RESERVE)
 
-The theme ships a compact sidebar panel, appended above the account row:
+The theme ships a compact sidebar panel, mounted in flow in the sidebar foot
+stack between the session / directory list and the footer actions:
 
 * **Reserve gauge** — the account balance as the *full* spendable reserve:
   topped-up credit **plus** granted/bonus wallets (the reference implementation
@@ -590,10 +598,10 @@ about a duplicate `costMeter` service and the second row's client half is lost.
 Legibility was checked in all three skins: the figure uses `--fr-bill-text`
 (near-white) and the token labels `--fr-bill-2` (Fontaine `rgb(154,171,204)`,
 Hydro `rgb(147,182,208)`, Salon `rgb(185,168,194)`) over the translucent panel
-surface, so every row stays above the 4.5:1 body-text contrast target. The
-card's bottom edge is measured against the account-row footer, so the expanded
-table clears the user chip at 900 px height and the detail area scrolls if the
-viewport is shorter.
+surface, so every row stays above the 4.5:1 body-text contrast target. The card
+is laid out in the sidebar foot, so the directory list above it scrolls instead
+of being covered; the card caps at `min(56vh, 440px)` and its detail area
+scrolls if the viewport is shorter.
 
 ### Data source
 

@@ -164,7 +164,7 @@ test('wallpapers are switchable independently of the skin', () => {
   }
 })
 
-test('the browser half targets the DSH 0.2.2 DOM, not 0.2.1 class names', () => {
+test('the browser half targets the DSH 0.3.0 DOM, not 0.2.1 class names', () => {
   const billingJs = read('billing.js')
 
   // 0.2.2's settings dialog has no `[class*="content"]` wrapper: navTitle, nav,
@@ -192,9 +192,20 @@ test('the browser half targets the DSH 0.2.2 DOM, not 0.2.1 class names', () => 
   assert.ok(!themeCssCode.includes('composerBar'))
   assert.ok(themeCssCode.includes("[class*='_card']"), 'composer glass targets the live card')
 
-  // `[data-slot="sidebar.footer.action"]` is a `display: contents` anchor in
-  // 0.2.2: its own rect is 0×0, so the rendered box lives on its parent.
-  assert.ok(billingJs.includes('footerSlot.parentElement'), 'footer anchor is measured through its box')
+  // The billing card is in-flow content of the sidebar's foot stack, never a
+  // `position: fixed` overlay: the shell's sidebar is a flex column with the
+  // directory scroller set to `flex: 1`, so mounting at the foot shrinks the
+  // list instead of covering it. The anchor is `display: contents`, so the
+  // rendered foot is its grandparent (`.footArea` above `.footerActions`).
+  assert.ok(billingJs.includes('function findFoot ()'), 'foot stack locator exists')
+  assert.ok(billingJs.includes('slot.parentElement.parentElement'), 'anchors through the display:contents slot to the foot stack')
+  assert.ok(billingJs.includes('foot.host.insertBefore(root, foot.before)'), 'mounts in flow at the top of the foot stack')
+  assert.ok(!billingJs.includes('fr-col-left'), 'no fixed-position column measurement')
+  assert.ok(!billingJs.includes('fr-bill-bottom'), 'no fixed-position footer offset')
+  const billingCssCode = read('billing.css').replace(/\/\*[\s\S]*?\*\//gu, '')
+  assert.ok(!/position:\s*fixed/u.test(billingCssCode), 'billing card is not a fixed overlay')
+  assert.ok(!/z-index:/u.test(billingCssCode), 'billing card has no z-index')
+  assert.ok(billingJs.includes("data-collapsed', width >= 150"), 'collapsed rail is hidden by measured foot width')
   // Sidebar collapse is an attribute flip inside the layout frame, not a resize.
   assert.ok(billingJs.includes('data-sidebar-collapsed'), 'frame attribute observer')
 })

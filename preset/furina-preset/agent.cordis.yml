@@ -1,10 +1,16 @@
 # 芙宁娜·德·枫丹 — DSH Agent 预设的插件列表。
 #
-# 目标运行时：DSH 0.2.2（`@deepseek-ai/dsh-agent-preset` 的 `plugins` 字段）。
+# 目标运行时：DSH 0.3.0-rc.2（`@deepseek-ai/dsh-agent-preset` 的 `plugins` 字段）。
 # 每一条 name 都必须是该 DSH 版本真实存在的插件/导出，config 只写该插件
 # Config schema 认可的键；否则预设挂载时整块失败（新建会话报 agent-preset/invalid）。
 #
-# 与 0.2.1 及更早版本的差异，都在 delegation 段里：
+# 0.3.0 的 agent 预设按内置 standard 预设计齐了工具行：
+#   - 新增 tool-cordis（cordis 运行时检查）与 tool-document（文档渲染/转换，
+#     旧的 @deepseek-ai/dsh-tool-office 已在 0.3.0 更名）；
+#   - skill-filesystem 通过 customSkillDirs 加载 dsh-agent-preset 自带的技能；
+#   - delegation 段的 tool-subagent-control 显式关闭 interrupt 工具
+#     （interrupt: false），与内置 standard 预设保持一致。
+# 与 0.2.1 及更早版本的历史差异（保留说明，避免回退）：
 #   - `@deepseek-ai/dsh-tool-subagent-control/list-agents` 这个子路径导出在
 #     0.2.2 已删除（list_agents 工具改由主包注册），保留该行会让整个预设挂载失败；
 #   - `modelSelectionSettings` 改名为 `modelSelection` + `modelDiscovery`，旧键在
@@ -98,6 +104,9 @@
   name: '@deepseek-ai/dsh-tool-schedule'
 - id: skill-filesystem
   name: '@deepseek-ai/dsh-skill-filesystem'
+  config:
+    customSkillDirs:
+      - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
 - id: tool-skill
   name: '@deepseek-ai/dsh-tool-skill'
 - id: command-goal
@@ -150,6 +159,8 @@
   config:
     - id: tool-subagent-control
       name: '@deepseek-ai/dsh-tool-subagent-control'
+      config:
+        interrupt: false
     - id: tool-subagent
       name: '@deepseek-ai/dsh-tool-subagent'
       config:
@@ -179,8 +190,12 @@
   config:
     fetch: true
     searchTimeoutMs: 60000
+- id: tool-cordis
+  name: '@deepseek-ai/dsh-tool-cordis'
 - id: present
   name: '@deepseek-ai/dsh-tool-present'
+- id: tool-document
+  name: '@deepseek-ai/dsh-tool-document'
 - id: tool-plugin-manager
   name: '@deepseek-ai/dsh-plugin-manager/tools'
   disabled: true

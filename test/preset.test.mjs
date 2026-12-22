@@ -12,7 +12,7 @@ function scratchProfile() {
   mkdirSync(profile, { recursive: true })
   writeFileSync(join(profile, 'package.json'), JSON.stringify({
     name: 'web-profile',
-    dependencies: { 'furina-dsh-theme': 'file:C:/x/furina-dsh-theme-1.2.6.tgz' },
+    dependencies: { 'furina-dsh-theme': 'file:C:/x/furina-dsh-theme-1.3.0.tgz' },
   }))
   writeFileSync(join(profile, 'cordis.patch.yml'), [
     '- id: ui-theme',
@@ -88,9 +88,9 @@ test('bundled preset sources point persona at the Furina prompt', () => {
   assert.ok(!plugins.includes('\uFFFD'))
 })
 
-test('bundled preset matches the DSH 0.2.2 plugin schema', () => {
+test('bundled preset matches the DSH 0.3.0 plugin schema', () => {
   const source = readFileSync(join(PRESET_DIR, 'agent.cordis.yml'), 'utf8')
-  // Comments explain the 0.2.2 differences, so only declaration lines count.
+  // Comments explain the version differences, so only declaration lines count.
   const code = source.split(/\r?\n/u).filter((line) => !/^\s*#/u.test(line)).join('\n')
   // Removed in 0.2.2: the subpath export no longer exists, so this row fails the
   // import and takes the whole preset mount down with it (agent-preset/invalid).
@@ -99,13 +99,22 @@ test('bundled preset matches the DSH 0.2.2 plugin schema', () => {
   assert.ok(!code.includes('modelSelectionSettings'))
   assert.match(code, /^\s*modelSelection: true$/m)
   assert.match(code, /^\s*modelDiscovery: true$/m)
-  // Every plugin name in the preset must be a real 0.2.2 package (subpaths
+  // DSH 0.3.0: the bundled standard preset added these two tool rows and the
+  // bundled skill directories; the old tool-office package was renamed.
+  assert.match(code, /^\s*- id: tool-cordis$/m)
+  assert.match(code, /^\s*name: '@deepseek-ai\/dsh-tool-cordis'$/m)
+  assert.match(code, /^\s*- id: tool-document$/m)
+  assert.match(code, /^\s*name: '@deepseek-ai\/dsh-tool-document'$/m)
+  assert.ok(!code.includes('dsh-tool-office'), 'retired tool-office package is gone')
+  assert.ok(code.includes('customSkillDirs'), 'bundled agent-preset skills are exposed')
+  assert.match(code, /^\s*interrupt: false$/m)
+  // Every plugin name in the preset must be a real 0.3.0 package (subpaths
   // excepted); a typo here only shows up as a failed mount at session creation.
   const names = [...code.matchAll(/name: '(@deepseek-ai\/[^']+)'/gu)].map((match) => match[1])
   assert.ok(names.length > 20, 'preset should declare the full tool set')
   // `@scope/name` has one slash. The two `/tools` subpaths are deliberate: they
   // are the plugin-manager and plugin-market tool surfaces, both still exported
-  // by 0.2.2 and both disabled in the preset.
+  // by 0.3.0 and both disabled in the preset.
   const allowedSubpaths = new Set([
     '@deepseek-ai/dsh-plugin-manager/tools',
     '@deepseek-ai/dsh-plugin-market/tools',

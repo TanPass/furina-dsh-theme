@@ -75,12 +75,10 @@ test('package manifest is installable as a dsh plugin', () => {
   // the one declared runtime dependency (the optional billing panel needs it).
   assert.equal(manifest.type, 'module')
   assert.deepEqual(manifest.dependencies, { 'dsh-cost-meter': '^1.9.52' })
-  // DSH 0.2.2 reads engines.dsh alone and ignores peer ranges once it is set;
-  // an absent declaration means "compatible with anything", which is how a
-  // 0.2.2-era preset would reach a 0.2.1 runtime. This range is the one the
-  // ecosystem uses: it spans 0.2.0/0.2.1/0.2.2 including their prereleases and
-  // rejects 0.3 (`^0.2.0` / `~0.2.0` would wrongly reject 0.2.0-rc.x).
-  assert.equal(manifest.engines.dsh, '>=0.2.0-rc.1 <0.3.0-0')
+  // DSH reads engines.dsh alone and ignores peer ranges once it is set. Target
+  // the 0.3 line from the exact running prerelease: `^0.3.0-rc.2` accepts the
+  // 0.3.0 release and later 0.3.x, and still accepts the running rc.2.
+  assert.equal(manifest.engines.dsh, '^0.3.0-rc.2')
   assert.equal(manifest.engines.node, '>=22')
 })
 

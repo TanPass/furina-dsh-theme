@@ -198,10 +198,37 @@ const DIAGNOSTICS = `(() => {
       bodyBg: cs(document.body, 'background-color'),
       centerBg: cs(firstPanel, 'background-color'),
       composerBorder: (() => {
-        const wrap = document.querySelector("[data-slot='conversation.composer'] [class*='inputWrap']");
+        const wrap = document.querySelector("[data-slot='conversation.composer'] [class*='_card']");
         return wrap ? cs(wrap, 'border-top-color') : null;
       })(),
     },
+    billing: (() => {
+      const panel = document.getElementById('furina-billing');
+      if (!panel) return null;
+      const r = panel.getBoundingClientRect();
+      const s = getComputedStyle(panel);
+      const foot = panel.closest("[class*='footArea']");
+      const scroll = document.querySelector("[data-slot='sidebar'] [class*='scrollRegion']");
+      const region = document.querySelector("[data-slot='sidebar'] [class*='regionArea']");
+      const actions = foot && foot.querySelector("[class*='footerActions']");
+      const rectOf = (el) => {
+        if (!el) return null;
+        const b = el.getBoundingClientRect();
+        return { top: Math.round(b.top), bottom: Math.round(b.bottom), height: Math.round(b.height) };
+      };
+      return {
+        parentFoot: !!foot,
+        position: s.position,
+        zIndex: s.zIndex,
+        display: s.display,
+        collapsed: panel.getAttribute('data-collapsed'),
+        panel: rectOf(panel),
+        footArea: rectOf(foot),
+        footerActions: rectOf(actions),
+        scrollRegion: rectOf(scroll),
+        regionArea: rectOf(region),
+      };
+    })(),
     otherThemes: [...document.documentElement.attributes]
       .map((attr) => attr.name)
       .filter((name) => /endfield|firefly|maid|fairy/.test(name)),
@@ -249,6 +276,20 @@ async function main() {
     const mount = await waitForMount(cdp)
     check('browser half mounted (sheet + backdrop + switcher)', mount.ok, mount.mounted ?? mount)
 
+    // The optional dsh-startup-screen splash plays over the app; end it so the
+    // captures show the real shell instead of the boot animation.
+    for (let attempt = 0; attempt < 24; attempt += 1) {
+      const splashGone = await cdp.evaluate(`(() => {
+        if (document.querySelector('.dsu-root') === null) return true;
+        const api = window.__DSH_STARTUP_API__;
+        if (api && typeof api.skip === 'function') { try { api.skip() } catch {} }
+        return false;
+      })()`)
+      if (splashGone) break
+      await sleep(250)
+    }
+    await sleep(300)
+
     cdp.stage = 'diagnostics'
     await sleep(args.settle)
     const diagnostics = await cdp.evaluate(DIAGNOSTICS)
@@ -267,6 +308,20 @@ async function main() {
       diagnostics.switcher,
     )
     check('body ground is transparent (wallpaper shows through)', diagnostics.computed.bodyBg === 'rgba(0, 0, 0, 0)', diagnostics.computed.bodyBg)
+    check(
+      'billing card is in-flow in the sidebar foot, below the directory list',
+      diagnostics.billing !== null
+        && diagnostics.billing.parentFoot === true
+        && diagnostics.billing.position !== 'fixed'
+        && diagnostics.billing.zIndex === 'auto'
+        && diagnostics.billing.display !== 'none'
+        && diagnostics.billing.panel.height > 0
+        && diagnostics.billing.scrollRegion !== null
+        && diagnostics.billing.panel.top >= diagnostics.billing.scrollRegion.bottom - 1
+        && diagnostics.billing.footerActions !== null
+        && diagnostics.billing.panel.bottom <= diagnostics.billing.footerActions.top + 1,
+      diagnostics.billing,
+    )
 
     const shots = []
     for (const skin of SKINS) {
@@ -299,8 +354,21 @@ async function main() {
     // Free wallpaper switching: keep the skin, change the art.
     cdp.stage = 'wallpaper-swap'
     await cdp.evaluate(`window.__furinaTheme.openPanel(false); window.__furinaTheme.setSkin('fontaine-nocturne'); window.__furinaTheme.setWallpaper('salon-solitude')`)
-    await sleep(args.settle)
-    const swapped = await cdp.evaluate(DIAGNOSTICS)
+    let swapped = null
+    for (let attempt = 0; attempt < 32; attempt += 1) {
+      await sleep(250)
+      swapped = await cdp.evaluate(`(() => {
+        const api = window.__furinaTheme;
+        const layer = document.querySelector('#furina-backdrop .fr-wp.fr-on');
+        return {
+          skin: api.state.skin,
+          wallpaper: api.state.wallpaper,
+          activeWallpaper: layer ? getComputedStyle(layer).backgroundImage : null,
+        };
+      })()`)
+      if (swapped.skin === 'fontaine-nocturne' && swapped.wallpaper === 'salon-solitude'
+        && /salon-solitude/.test(swapped.activeWallpaper ?? '')) break
+    }
     check(
       'wallpaper changes independently of the skin',
       swapped.skin === 'fontaine-nocturne' && swapped.wallpaper === 'salon-solitude' && /salon-solitude/.test(swapped.activeWallpaper ?? ''),
@@ -321,6 +389,107 @@ async function main() {
     // Restore the defaults so the next manual look at the GUI is the hero skin.
     cdp.stage = 'reset'
     await cdp.evaluate(`window.__furinaTheme.reset()`)
+
+    // 0.3.0: the Furina settings page lives inside the shell's settings dialog,
+    // and the billing card must disappear on the collapsed rail.
+    cdp.stage = 'settings'
+    const settingsTrigger = await cdp.evaluate(`(() => {
+      const trigger = document.querySelector("[data-slot='settings.launcher'] button");
+      if (!trigger) return false;
+      trigger.click();
+      return true;
+    })()`)
+    await sleep(300)
+    const settingsMenuItem = await cdp.evaluate(`(() => {
+      // The signed-in account menu occupies the settings launcher slot; its
+      // first menuitem is Settings (the launcher fallback opens the dialog
+      // directly when the account plugin is absent).
+      const item = document.querySelector('[role="menuitem"]');
+      if (!item) return false;
+      item.click();
+      return true;
+    })()`)
+    await sleep(500)
+    const settingsOpen = await cdp.evaluate(`(() => {
+      const dialog = document.querySelector('[role="dialog"][data-shortcut-modal="settings"]');
+      if (!dialog) return { dialog: false };
+      const nav = dialog.querySelector('[data-furina-settings-nav]');
+      if (nav) nav.click();
+      return { dialog: true, nav: !!nav };
+    })()`)
+    await sleep(400)
+    const settingsPane = await cdp.evaluate(`(() => {
+      const dialog = document.querySelector('[role="dialog"][data-shortcut-modal="settings"]');
+      const host = document.querySelector('[data-furina-settings-pane]');
+      if (!dialog) return { dialog: false };
+      const d = dialog.getBoundingClientRect();
+      const options = dialog.querySelector("[class*='options']");
+      const h = host ? host.getBoundingClientRect() : null;
+      return {
+        dialog: true,
+        host: !!host,
+        shadow: !!(host && host.shadowRoot && host.shadowRoot.querySelector('.panel')),
+        visible: !!(host && getComputedStyle(host).display !== 'none' && h && h.width > 0 && h.height > 0),
+        optionsHidden: !!(options && getComputedStyle(options).visibility === 'hidden'),
+        withinDialog: !!(h && h.left >= d.left - 1 && h.top >= d.top - 1 && h.right <= d.right + 1 && h.bottom <= d.bottom + 1),
+        open: window.__furinaTheme.settings.open,
+      };
+    })()`)
+    check(
+      'Furina settings page opens in the DSH settings dialog',
+      settingsTrigger && settingsOpen.dialog && settingsOpen.nav && settingsPane.host && settingsPane.shadow
+        && settingsPane.visible && settingsPane.optionsHidden && settingsPane.withinDialog && settingsPane.open,
+      { trigger: settingsTrigger, menuItem: settingsMenuItem, open: settingsOpen, pane: settingsPane },
+    )
+    await cdp.evaluate(`(() => {
+      window.__furinaTheme.closeSettings();
+      const dialog = document.querySelector('[role="dialog"][data-shortcut-modal="settings"]');
+      const close = dialog && dialog.querySelector("button[class*='close']");
+      if (close) close.click();
+      return true;
+    })()`)
+    await sleep(400)
+
+    cdp.stage = 'sidebar'
+    const toggleClicked = await cdp.evaluate(`(() => {
+      const toggle = document.querySelector('[data-sidebar-toggle]');
+      if (!toggle) return false;
+      toggle.click();
+      return true;
+    })()`)
+    await sleep(600)
+    const collapsedState = await cdp.evaluate(`(() => {
+      const panel = document.getElementById('furina-billing');
+      return {
+        collapsed: document.querySelector('[data-sidebar-collapsed]') !== null,
+        attr: panel ? panel.getAttribute('data-collapsed') : null,
+        display: panel ? getComputedStyle(panel).display : null,
+      };
+    })()`)
+    check(
+      'billing card hides on the collapsed sidebar rail',
+      toggleClicked && collapsedState.collapsed && collapsedState.attr === 'true' && collapsedState.display === 'none',
+      collapsedState,
+    )
+    await cdp.evaluate(`(() => {
+      const toggle = document.querySelector('[data-sidebar-toggle]');
+      if (toggle) toggle.click();
+      return !!toggle;
+    })()`)
+    await sleep(600)
+    const expandedState = await cdp.evaluate(`(() => {
+      const panel = document.getElementById('furina-billing');
+      return {
+        collapsed: document.querySelector('[data-sidebar-collapsed]') !== null,
+        attr: panel ? panel.getAttribute('data-collapsed') : null,
+        display: panel ? getComputedStyle(panel).display : null,
+      };
+    })()`)
+    check(
+      'billing card returns when the sidebar is expanded',
+      expandedState.collapsed === false && expandedState.attr === 'false' && expandedState.display !== 'none',
+      expandedState,
+    )
 
     // An exception with a message and/or a source location is attributable and fails the
     // run. A bare thrown object with neither (Chromium reports it as `Object`, no url) is

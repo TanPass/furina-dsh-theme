@@ -586,7 +586,7 @@ html[data-furina-skin] body [class*='centerCol'] header[data-window-drag] {
 
 /* --- composer ----------------------------------------------------------- */
 
-/* DSH 0.2.2 renamed the composer wrapper: the live box is
+/* The modern composer wrapper (unchanged through 0.3.0): the live box is
    `[data-slot='conversation.composer'] .<hash>composerStack > div … .<hash>_card`
    (CSS-module prefixes are per-build, so match on the stable suffixes). The old
    `inputWrap` / `composerBar` names no longer exist anywhere in the shell. */

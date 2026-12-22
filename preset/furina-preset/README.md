@@ -5,7 +5,7 @@
 | 文件 | 作用 |
 | --- | --- |
 | `preset.yml` | 预设的显示元数据：`id`、`name`、`description`、`order`。 |
-| `agent.cordis.yml` | 预设的插件行列表。第一行是 `@deepseek-ai/dsh-persona`，它的 `config.prefix` 就是芙宁娜的人格提示词；其余行与 DSH 的 standard 预设一致，负责工具、技能、压缩与子代理能力。 |
+| `agent.cordis.yml` | 预设的插件行列表。第一行是 `@deepseek-ai/dsh-persona`，它的 `config.prefix` 就是芙宁娜的人格提示词；其余行与 DSH 0.3.0 的 standard 预设一致，负责工具、技能、压缩与子代理能力。 |
 
 ## 安装
 
